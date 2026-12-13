@@ -28,6 +28,14 @@ else
   echo "FAIL dry run left changes"; failures=$((failures + 1))
 fi
 
+reset; mv "$work/m/scripts/main.js" "$work/m/scripts/main.mjs"
+jq '.esmodules = ["scripts/main.mjs"]' "$work/m/module.json" > "$work/t" && mv "$work/t" "$work/m/module.json"
+expect_pass ".mjs entry points are found and parsed"
+
+reset; mv "$work/m/scripts/main.js" "$work/m/scripts/main.mjs" && echo 'export const = 1;' >> "$work/m/scripts/main.mjs"
+jq '.esmodules = ["scripts/main.mjs"]' "$work/m/module.json" > "$work/t" && mv "$work/t" "$work/m/module.json"
+expect_fail "a .mjs script that does not parse fails" 'scripts/main.mjs does not parse'
+
 reset; echo '{ "FMC": {} }' > "$work/m/lang/en.json"
 expect_fail "missing setting translation" 'translation "FMC.Settings.Enabled.Name" is missing'
 

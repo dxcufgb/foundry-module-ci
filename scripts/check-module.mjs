@@ -75,13 +75,16 @@ if (manifest) {
 console.log("scripts");
 function walk(dir, ext) {
   if (!exists(dir)) return [];
+  const match = (p) => (ext instanceof RegExp ? ext.test(p) : p.endsWith(ext));
   return fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((e) => {
     const p = path.posix.join(dir, e.name);
-    return e.isDirectory() ? walk(p, ext) : p.endsWith(ext) ? [p] : [];
+    return e.isDirectory() ? walk(p, ext) : match(p) ? [p] : [];
   });
 }
 const entryDirs = [...new Set(list(manifest?.esmodules).map((e) => e.split("/")[0]))];
-const scripts = [...new Set(entryDirs.flatMap((d) => (d.endsWith(".js") ? [d] : walk(d, ".js"))))];
+// Foundry loads esmodules as ES modules whatever their extension, so .mjs entry points count as scripts too.
+const SCRIPT = /\.m?js$/;
+const scripts = [...new Set(entryDirs.flatMap((d) => (SCRIPT.test(d) ? [d] : walk(d, SCRIPT))))];
 if (!scripts.length) fail("no scripts found");
 for (const file of scripts) {
   try {
