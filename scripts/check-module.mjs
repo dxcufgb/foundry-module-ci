@@ -84,7 +84,9 @@ function walk(dir, ext) {
 const entryDirs = [...new Set(list(manifest?.esmodules).map((e) => e.split("/")[0]))];
 // Foundry loads esmodules as ES modules whatever their extension, so .mjs entry points count as scripts too.
 const SCRIPT = /\.m?js$/;
-const scripts = [...new Set(entryDirs.flatMap((d) => (SCRIPT.test(d) ? [d] : walk(d, SCRIPT))))];
+// A folder whose name ends in .js or .mjs is still a folder: walk it.
+const isDir = (p) => exists(p) && fs.statSync(path.join(root, p)).isDirectory();
+const scripts = [...new Set(entryDirs.flatMap((d) => (SCRIPT.test(d) && !isDir(d) ? [d] : walk(d, SCRIPT))))];
 if (!scripts.length) fail("no scripts found");
 for (const file of scripts) {
   try {

@@ -36,6 +36,11 @@ reset; mv "$work/m/scripts/main.js" "$work/m/scripts/main.mjs" && echo 'export c
 jq '.esmodules = ["scripts/main.mjs"]' "$work/m/module.json" > "$work/t" && mv "$work/t" "$work/m/module.json"
 expect_fail "a .mjs script that does not parse fails" 'scripts/main.mjs does not parse'
 
+reset; mv "$work/m/scripts" "$work/m/scripts.mjs"
+jq '.esmodules = ["scripts.mjs/main.js"]' "$work/m/module.json" > "$work/t" && mv "$work/t" "$work/m/module.json"
+grep -rl 'scripts/' "$work/m/scripts.mjs" | xargs -r sed -i 's#scripts/#scripts.mjs/#g'
+expect_pass "a folder named like a script is walked, not parsed"
+
 reset; echo '{ "FMC": {} }' > "$work/m/lang/en.json"
 expect_fail "missing setting translation" 'translation "FMC.Settings.Enabled.Name" is missing'
 
