@@ -88,7 +88,7 @@ so a pull request here reviews itself with its own version.
 `scripts/check-module.mjs` (no dependencies):
 
 1. `module.json` is valid, has the fields Foundry needs, and every file it points at exists.
-2. Every script parses; every language file is valid JSON; every template of this module that a script
+2. Every script (`.js` or `.mjs`) parses; every language file is valid JSON; every template of this module that a script
    references exists (templates of other modules, `modules/<other-id>/...`, are skipped).
 3. The module imports with stubbed Foundry globals, its `init`/`i18nInit`/`setup` hooks run without
    throwing, settings are registered under the module id, and every visible setting has its Name and
