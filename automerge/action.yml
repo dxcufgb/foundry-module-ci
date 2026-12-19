@@ -1,0 +1,21 @@
+name: Auto-merge safe dependency updates
+description: >-
+  For a Dependabot or Renovate pull request that is safe to merge unattended (the bot's own commits only, only
+  dependency files changed, every update a patch or minor version), approves the head commit and turns on GitHub's
+  auto-merge (squash), so GitHub merges it once the required checks pass. Anything else is left for a person with a
+  notice. No checkout needed. Needs the repository settings "Allow auto-merge" and "Allow GitHub Actions to create
+  and approve pull requests".
+inputs:
+  github-token:
+    description: The workflow token (github.token) with contents write and pull-requests write.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Approve and auto-merge if safe
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: bash "$ACTION_PATH/../scripts/dependency-automerge.sh"

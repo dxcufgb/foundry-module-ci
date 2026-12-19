@@ -144,5 +144,74 @@ if review STUB_EXIT=0 PR_NUMBER= \
   echo "ok   coderabbit-review.sh without a pull request warns without calling gh"
 else echo "FAIL coderabbit-review.sh without a pull request"; failures=$((failures + 1)); fi
 
+# dependency-automerge.sh against a stub gh that serves a pull request from $AM/ and logs every call to $AM/calls.
+AM="$work/am"; mkdir -p "$AM/bin"
+cat >"$AM/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >>"$AM/calls"
+case "$*" in
+  "api repos/"*"/commits?per_page=100") cat "$AM/commits.json" ;;
+  "api repos/"*"/files?per_page=100") cat "$AM/files.json" ;;
+  "api --method POST "*"/reviews "*) [ -z "${AM_REVIEW_FAIL:-}" ] || { echo "HTTP 422: GitHub Actions is not permitted to approve pull requests." >&2; exit 1; } ;;
+  "pr merge "*) [ -z "${AM_MERGE_FAIL:-}" ] || { echo "Pull request auto merge is not allowed for this repository" >&2; exit 1; } ;;
+  "api repos/"*) cat "$AM/pr.json" ;;
+  *) echo "unexpected gh call: $*" >&2; exit 1 ;;
+esac
+EOF
+chmod +x "$AM/bin/gh"
+sha=0123456789abcdef0123456789abcdef01234567
+# am_pr AUTHOR BODY [HEAD_REPO]; am_commits LOGIN...; am_files FILE...
+am_pr() {
+  jq -n --arg a "$1" --arg b "$2" --arg h "${3:-$GITHUB_REPOSITORY}" --arg s "$sha" --argjson c "${AM_NCOMMITS:-1}" \
+    --argjson f "${AM_NFILES:-1}" '{user: {login: $a, type: (if ($a | endswith("[bot]")) then "Bot" else "User" end)},
+    head: {sha: $s, repo: {full_name: $h}}, state: "open", draft: false, body: $b, commits: $c, changed_files: $f}' >"$AM/pr.json"
+}
+am_commits() { printf '%s\n' "$@" | jq -R '{author: {login: .}}' | jq -s . >"$AM/commits.json"; AM_NCOMMITS=$#; }
+am_files() { printf '%s\n' "$@" | jq -R '{filename: .}' | jq -s . >"$AM/files.json"; AM_NFILES=$#; }
+automerge() { rm -f "$AM/calls"; env AM="$AM" PATH="$AM/bin:$PATH" GH_TOKEN=dummy PR_NUMBER=9 "$@" bash "$here/../scripts/dependency-automerge.sh" >"$work/out.log" 2>&1; }
+approved() { grep -q "^api --method POST repos/$GITHUB_REPOSITORY/pulls/9/reviews -f event=APPROVE -f commit_id=$sha " "$AM/calls" \
+  && grep -qx "pr merge 9 --repo $GITHUB_REPOSITORY --auto --squash --match-head-commit $sha" "$AM/calls"; }
+not_approved() { grep -q "$1" "$work/out.log" && ! grep -qE 'reviews|pr merge' "$AM/calls"; }
+am_ok() { echo "ok   automerge: $1"; }
+am_fail() { echo "FAIL automerge: $1"; cat "$work/out.log"; failures=$((failures + 1)); }
+dependabot_group=$'Bumps the actions group with 2 updates in the / directory: [actions/setup-node](https://x) and [raven-actions/actionlint](https://y).\n\nUpdates `actions/setup-node` from 7.1.0 to 7.2.0\n- [Release notes](https://x)\n<li>Bump handlebars from 4.7.9 to 5.0.0 by @dependabot</li>\n\nUpdates `raven-actions/actionlint` from 2.2.0 to 2.2.1\n'
+# shellcheck disable=SC2016 # literal Markdown backticks
+renovate_body() { printf 'This PR contains the following updates:\n\n| Package | Change | Age |\n|---|---|---|\n%s\n\n---\n\n### Release Notes\n| not | a `9.0.0` → `10.0.0` row |\n' "$1"; }
+
+am_commits 'dependabot[bot]'; am_files .github/workflows/ci.yml .github/workflows/release.yml; am_pr 'dependabot[bot]' "$dependabot_group"
+if automerge && approved; then am_ok "a grouped Dependabot patch/minor update is approved and set to auto-merge"; else am_fail "grouped Dependabot update"; fi
+am_files package.json package-lock.json; am_pr 'dependabot[bot]' $'Bumps [undici](https://github.com/nodejs/undici) from 6.29.0 to 6.30.1.\n- [Release notes](https://x)'
+if automerge && approved; then am_ok "a single Dependabot minor update is approved"; else am_fail "single Dependabot update"; fi
+am_commits 'renovate[bot]'; am_files requirements-dev.txt
+# shellcheck disable=SC2016 # literal Markdown backticks
+am_pr 'renovate[bot]' "$(renovate_body '| [ruff](https://r) | `==0.17.7` → `==0.17.8` | ![age](https://a) |')"
+if automerge && approved; then am_ok "a Renovate 0.x patch update is approved (rows after the table are ignored)"; else am_fail "Renovate patch update"; fi
+# shellcheck disable=SC2016 # literal Markdown backticks
+am_pr 'renovate[bot]' "$(renovate_body '| [ruff](https://r) | `==0.17.8` → `==0.18.0` | ![age](https://a) |')"
+if automerge && not_approved '0.x minor update (treated as major)'; then am_ok "a 0.x minor update is left for a person"; else am_fail "0.x minor update"; fi
+# shellcheck disable=SC2016 # literal Markdown backticks
+am_pr 'renovate[bot]' "$(renovate_body '| actions/checkout | `abc1234` -> `def5678` | |')"
+if automerge && not_approved "'abc1234' is not a plain version"; then am_ok "a digest-only update is left for a person"; else am_fail "digest update"; fi
+am_commits 'dependabot[bot]'; am_files .github/workflows/ci.yml; am_pr 'dependabot[bot]' $'Bumps [actions/checkout](https://x) from 6.0.2 to 7.0.0.'
+if automerge && not_approved '6.0.2 → 7.0.0 is a major update'; then am_ok "a major update is left for a person"; else am_fail "major update"; fi
+am_pr 'dependabot[bot]' "${dependabot_group/with 2 updates/with 3 updates}"
+if automerge && not_approved "read 2 of the group's 3 updates"; then am_ok "a group whose updates are not all readable is left for a person"; else am_fail "incomplete group"; fi
+am_commits 'dependabot[bot]' dxcufgb; am_pr 'dependabot[bot]' "$dependabot_group"
+if automerge && not_approved "1 commit(s) not authored by dependabot\[bot\]"; then am_ok "a commit by anyone else stops it"; else am_fail "foreign commit"; fi
+am_commits 'dependabot[bot]'; am_files package.json scripts/main.js; am_pr 'dependabot[bot]' "$dependabot_group"
+if automerge && not_approved 'files that are not dependency files: scripts/main.js'; then am_ok "a non-dependency file stops it"; else am_fail "non-dependency file"; fi
+am_files package.json; am_pr 'dependabot[bot]' "$dependabot_group" someone/fork
+if automerge && not_approved 'the branch is not in this repository'; then am_ok "a branch from another repository is left alone"; else am_fail "fork branch"; fi
+am_pr dxcufgb "$dependabot_group"
+if automerge && grep -q 'not Dependabot or Renovate; nothing to do' "$work/out.log" && ! grep -qE 'reviews|pr merge|commits' "$AM/calls"; then
+  am_ok "a person's pull request is not touched"; else am_fail "person's pull request"; fi
+am_pr 'dependabot[bot]' "$dependabot_group"
+if ! automerge AM_REVIEW_FAIL=1 && grep -q '::error::Could not approve #9: HTTP 422' "$work/out.log" \
+  && grep -q 'Allow GitHub Actions to create and approve pull requests' "$work/out.log" && ! grep -q 'pr merge' "$AM/calls"; then
+  am_ok "a refused approval fails with the setting to turn on"; else am_fail "refused approval"; fi
+if ! automerge AM_MERGE_FAIL=1 && grep -q '::error::Approved #9 but could not turn on auto-merge' "$work/out.log" \
+  && grep -q 'Allow auto-merge' "$work/out.log"; then
+  am_ok "a refused auto-merge fails with the setting to turn on"; else am_fail "refused auto-merge"; fi
+
 echo
 if [ "$failures" -eq 0 ]; then echo "All tests passed."; else echo "$failures test(s) failed."; exit 1; fi
