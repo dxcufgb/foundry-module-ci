@@ -103,7 +103,8 @@ fi
 
 # Exact versions only: an optional "v" or "==" (a pin), then 1-3 numeric parts. Ranges (^ ~ >= ~=), pre-releases and
 # digests are not plain versions and are left for a person. A 0.x minor is a major update.
-version() { printf '%s' "$1" | sed -E 's/^(==|v)//' | grep -E '^[0-9]+(\.[0-9]+){0,2}$'; }
+# Each part has at most 9 digits, so the numeric comparisons below can't overflow.
+version() { printf '%s' "$1" | sed -E 's/^(==|v)//' | grep -E '^[0-9]{1,9}(\.[0-9]{1,9}){0,2}$'; }
 while read -r old new; do
   o="$(version "$old")" || skip "'$old' is not a plain version"
   n="$(version "$new")" || skip "'$new' is not a plain version"
