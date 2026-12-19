@@ -1,7 +1,7 @@
 # foundry-module-ci
 
-Shared CI and release for every dxcufgb Foundry VTT module repository. It is not a module: it holds three composite
-actions (`check/`, `release/`, `coderabbit/`) and the scripts they run, plus the workflow files every module copies. Module
+Shared CI and release for every dxcufgb Foundry VTT module repository. It is not a module: it holds four composite
+actions (`check/`, `release/`, `coderabbit/`, `automerge/`) and the scripts they run, plus the workflow files every module copies. Module
 repositories pin it by commit SHA (`dxcufgb/foundry-module-ci/check@<sha> # vX.Y.Z`) and Dependabot proposes the
 update when a new tag is made here. No build step and no npm dependencies (Node built-ins, bash, `jq`, `zip`,
 `unzip`, `gh`).
@@ -24,6 +24,12 @@ update when a new tag is made here. No build step and no npm dependencies (Node 
   `github-actions[bot]`, so the token is the `CODERABBIT_TRIGGER_TOKEN` personal access token, never
   `github.token`). Optional, so a missing token, a refused comment or a missing PR number is a `::warning::`, never
   an error. The token goes only to `gh api` through `env:`.
+- `automerge/action.yml` – composite action: `scripts/dependency-automerge.sh` with `GH_TOKEN` (input `github-token`,
+  the workflow token) and `PR_NUMBER`. Usable from any repository.
+- `scripts/dependency-automerge.sh` – for a Dependabot/Renovate PR: same-repo branch, open, not draft, every commit by
+  the bot, only dependency files (`dep_files`), every update patch/minor read from the body (0.x minor = major,
+  unreadable = no). Then approves the head sha (REST review with `commit_id`) and `gh pr merge --auto --squash
+  --match-head-commit`. Not safe = `::notice::` and exit 0; safe but refused = `::error::` naming the setting.
 - `scripts/check.sh` – the optional `build` and `lint` commands from `.github/foundry-module.json`, then
   `check-module.mjs`, then a dry run of `package.sh v0.0.0` (`module.json` restored, `module.zip` removed).
 - `scripts/check-module.mjs` – the module checks: (1) `module.json` fields, id characters, every referenced file
@@ -44,9 +50,10 @@ update when a new tag is made here. No build step and no npm dependencies (Node 
   (no drafts, bot PRs or forks) and `respond` to `@claude` from OWNER / MEMBER / COLLABORATOR, never bots. Secret
   `CLAUDE_CODE_OAUTH_TOKEN` passed explicitly (no `secrets: inherit`); each job asks for less than the caller grants.
   This repository's `claude.yml` calls it locally.
-- `templates/ci.yml`, `templates/release.yml`, `templates/coderabbit.yml`, `templates/claude.yml` – the workflow
+- `templates/ci.yml`, `templates/release.yml`, `templates/coderabbit.yml`, `templates/claude.yml`,
+  `templates/dependency-automerge.yml` – the workflow
   files every module copies unchanged, with `__SHA__` / `__VERSION__` replaced by this repository's release commit
-  and tag (`coderabbit.yml` and `claude.yml` also go to the bot, server and other repositories). Job name **Check module** is a required check
+  and tag (`coderabbit.yml`, `claude.yml` and `dependency-automerge.yml` also go to the bot, server and other repositories). Job name **Check module** is a required check
   in the module rulesets.
 - `test/run.sh` – runs `check.sh`/`package.sh` against `test/fixture-module` (module id `fmc-fixture`): one passing
   case, failure cases each with the expected message, tag validation of `package.sh`; `notify-site.sh` against a
@@ -81,6 +88,11 @@ update when a new tag is made here. No build step and no npm dependencies (Node 
   serves exactly the files `module.json` and `module.zip`. Do not rename them.
 - **Untrusted input**: `build`/`lint` come from the module's own repository and run as shell; the action inputs and
   event values reach scripts only through `env:` (never `${{ }}` inside `run:`). Keep it that way.
+- **Dependency auto-merge**: this approves and merges without a person, so it must stay conservative. Keep every
+  check in `dependency-automerge.sh` (author and `user.type`, same-repo head, all commits by the bot, the file
+  allowlist, patch/minor only with 0.x minor = major, unreadable = left alone), the approval tied to the head sha and
+  `--match-head-commit`. Never `pull_request_target`, never a checkout or PR code in that job, the token only
+  through `env:`. Every new rule needs a passing and a refusing case in `test/run.sh`.
 - **Claude workflow**: the triggers stay in the caller; the caller's job permissions are the union of what the
   shared jobs need and nothing more. Keep the bot and author-association checks on `respond`, and the fork / draft /
   bot checks on `review`. Comment events run the default branch's workflow, never PR code with the token.

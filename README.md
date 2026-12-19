@@ -8,6 +8,7 @@ small workflow files; the work happens here, in composite actions:
 | `dxcufgb/foundry-module-ci/check` | CI: optional build and lint commands, the module checks, and a dry run of the release packaging |
 | `dxcufgb/foundry-module-ci/release` | Release: checks and builds everything, then creates and publishes `vX.Y.Z` with `module.json` and `module.zip` |
 | `dxcufgb/foundry-module-ci/coderabbit` | Asks CodeRabbit to review a pull request (any repository, not only modules) |
+| `dxcufgb/foundry-module-ci/automerge` | Approves safe Dependabot/Renovate pull requests and turns on auto-merge (any repository) |
 
 and one shared (reusable) workflow, `.github/workflows/claude-reusable.yml`: the Claude review (see
 [Claude reviews](#claude-reviews)).
@@ -83,6 +84,34 @@ Comment events always run the default branch's `claude.yml`, so a change to the 
 caller's pin is bumped on `main`. This repository calls the file locally (`./.github/workflows/claude-reusable.yml`),
 so a pull request here reviews itself with its own version.
 
+## Dependency auto-merge
+
+[`templates/dependency-automerge.yml`](templates/dependency-automerge.yml) lets GitHub merge safe Dependabot and
+Renovate updates by itself, so they need neither a person nor an admin override. Copy it to
+`.github/workflows/dependency-automerge.yml` in every repository that gets dependency pull requests (modules or
+not), with `__SHA__` / `__VERSION__` replaced by this repository's release commit (full SHA) and tag, like the other
+templates. On each Dependabot/Renovate pull request, [`scripts/dependency-automerge.sh`](scripts/dependency-automerge.sh)
+approves the head commit and turns on auto-merge (squash) when **all** of these hold:
+
+1. the pull request is by `dependabot[bot]` or `renovate[bot]`, from a branch in the same repository, open, not a draft;
+2. every commit in it is authored by that bot (a push by anyone else, even you, stops it, and the ruleset dismisses
+   the earlier approval);
+3. it changes only dependency files: manifests, lockfiles, workflow and `action.yml` files, Dockerfiles;
+4. every update in it is a **patch or minor** version, read from the description (Dependabot's
+   ``Updates `x` from A to B`` lines, Renovate's ``A → B`` table cells). A 0.x minor counts as major. Anything that
+   can't be read (digests, ranges, pre-releases, lock file maintenance, a group whose updates don't all show up) is
+   left for a person.
+
+GitHub then merges it once the ruleset's required checks pass. Anything not safe is left open with a notice on the
+run. How long a release must be out first is set in the bot config: Dependabot `cooldown` (`default-days: 7` in the
+modules) and Renovate `minimumReleaseAge` (`"3 days"`).
+
+Two repository settings are needed; without them the run fails with the one to turn on:
+
+- **Settings → General → Pull Requests → Allow auto-merge**;
+- **Settings → Actions → General → Workflow permissions → Allow GitHub Actions to create and approve pull requests**
+  (the approval counts as the one approving review the rulesets require).
+
 ## The checks
 
 `scripts/check-module.mjs` (no dependencies):
@@ -125,8 +154,10 @@ Never shipped, whatever `include` says: `.git`, `.github`, `.githooks`, `.claude
 ## The workflow files in each module
 
 Copy [`templates/ci.yml`](templates/ci.yml), [`templates/release.yml`](templates/release.yml),
-[`templates/coderabbit.yml`](templates/coderabbit.yml) and [`templates/claude.yml`](templates/claude.yml) to
-`.github/workflows/` unchanged (`coderabbit.yml` and `claude.yml` go to the other repositories too). The job name **Check module** is a required status check in the module
+[`templates/coderabbit.yml`](templates/coderabbit.yml), [`templates/claude.yml`](templates/claude.yml) and
+[`templates/dependency-automerge.yml`](templates/dependency-automerge.yml) to `.github/workflows/`, changing
+nothing but `__SHA__` / `__VERSION__` (this repository's release commit, full SHA, and its tag)
+(`coderabbit.yml`, `claude.yml` and `dependency-automerge.yml` go to the other repositories too). The job name **Check module** is a required status check in the module
 rulesets. They pin this repository to a commit SHA; Dependabot (github-actions) proposes the update when a
 new version is tagged here, so a fix here reaches every module through one PR each.
 
