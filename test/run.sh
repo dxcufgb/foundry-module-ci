@@ -194,8 +194,18 @@ am_pr 'renovate[bot]' "$(renovate_body '| actions/checkout | `abc1234` -> `def56
 if automerge && not_approved "'abc1234' is not a plain version"; then am_ok "a digest-only update is left for a person"; else am_fail "digest update"; fi
 am_commits 'dependabot[bot]'; am_files .github/workflows/ci.yml; am_pr 'dependabot[bot]' $'Bumps [actions/checkout](https://x) from 6.0.2 to 7.0.0.'
 if automerge && not_approved '6.0.2 → 7.0.0 is a major update'; then am_ok "a major update is left for a person"; else am_fail "major update"; fi
-am_pr 'dependabot[bot]' "${dependabot_group/with 2 updates/with 3 updates}"
+am_pr 'dependabot[bot]' "${dependabot_group/with 2 updates in the \/ directory/with 3 updates}"
 if automerge && not_approved "read 2 of the group's 3 updates"; then am_ok "a group whose updates are not all readable is left for a person"; else am_fail "incomplete group"; fi
+am_pr 'dependabot[bot]' "${dependabot_group/with 2 updates/with some updates}"
+if automerge && not_approved "the number of updates in the group can't be read"; then am_ok "a group without a readable count is left for a person"; else am_fail "unreadable group count"; fi
+am_commits 'renovate[bot]'
+# shellcheck disable=SC2016 # literal Markdown backticks
+am_pr 'renovate[bot]' "$(renovate_body '| [left-pad](https://l) | `^1.2.3` → `^1.3.0` | |')"
+if automerge && not_approved "'\^1.2.3' is not a plain version"; then am_ok "a version range is left for a person"; else am_fail "version range"; fi
+am_commits 'dependabot[bot]'; am_files package.json; jq '.[0].previous_filename = "scripts/main.js"' "$AM/files.json" >"$AM/f.json" && mv "$AM/f.json" "$AM/files.json"
+am_pr 'dependabot[bot]' "$dependabot_group"
+if automerge && not_approved 'files that are not dependency files: scripts/main.js'; then am_ok "a file renamed from a non-dependency file stops it"; else am_fail "renamed file"; fi
+am_files package.json
 am_commits 'dependabot[bot]' dxcufgb; am_pr 'dependabot[bot]' "$dependabot_group"
 if automerge && not_approved "1 commit(s) not authored by dependabot\[bot\]"; then am_ok "a commit by anyone else stops it"; else am_fail "foreign commit"; fi
 am_commits 'dependabot[bot]'; am_files package.json scripts/main.js; am_pr 'dependabot[bot]' "$dependabot_group"

@@ -59,8 +59,11 @@ others="$(jq -r --arg a "$author" '[.[] | select((.author.login // "") != $a)] |
 # 3. Only dependency files.
 n_files="$(jq -r '.changed_files' "$work/pr.json")"
 [ "$n_files" -ge 1 ] && [ "$n_files" -le 100 ] || skip "it changes $n_files files"
-gh api "repos/$repo/pulls/$PR_NUMBER/files?per_page=100" | jq -r '.[].filename' > "$work/files.txt"
+gh api "repos/$repo/pulls/$PR_NUMBER/files?per_page=100" > "$work/files.json"
+jq -r '.[].filename' "$work/files.json" > "$work/files.txt"
 [ "$(wc -l < "$work/files.txt")" -eq "$n_files" ] || skip "the file list is incomplete"
+# A renamed file must be a dependency file under its old name too.
+jq -r '.[] | .previous_filename // empty' "$work/files.json" >> "$work/files.txt"
 dep_files='(^|/)(package\.json|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|requirements[^/]*\.(txt|in)|constraints[^/]*\.txt|pyproject\.toml|poetry\.lock|uv\.lock|Pipfile|Pipfile\.lock|setup\.cfg|go\.mod|go\.sum|Cargo\.toml|Cargo\.lock|Gemfile|Gemfile\.lock|composer\.json|composer\.lock|Dockerfile[^/]*|action\.ya?ml)$|^\.github/workflows/[^/]+\.ya?ml$'
 if grep -Ev "$dep_files" "$work/files.txt" > "$work/other-files.txt"; then
   skip "it changes files that are not dependency files: $(head -5 "$work/other-files.txt" | paste -sd ' ' -)"
@@ -76,10 +79,12 @@ if [ "$author" = "dependabot[bot]" ]; then
   if [ ! -s "$work/pairs.txt" ]; then
     sed -nE '1s/^Bumps \[[^]]+\]\([^)]*\) from ([^ ]+) to ([^ ]+)$/\1 \2/p' "$work/body.md" | sed -E 's/\.$//' > "$work/pairs.txt"
   fi
-  # A group says how many updates it has; every one of them must have been read.
-  expected="$(sed -nE 's/^Bumps the .* group with ([0-9]+) updates? .*/\1/p' "$work/body.md" | head -1)"
-  if [ -n "$expected" ] && [ "$(wc -l < "$work/pairs.txt")" -ne "$expected" ]; then
-    skip "read $(wc -l < "$work/pairs.txt") of the group's $expected updates"
+  # A group ("Bumps the x group [in /dir] with N update(s)...") says how many updates it has; every one of them
+  # must have been read. A group whose count can't be read is left alone.
+  if grep -q '^Bumps the ' "$work/body.md"; then
+    expected="$(sed -nE '1s/^Bumps the .* with ([0-9]+) updates?([ :.].*)?$/\1/p' "$work/body.md")"
+    [ -n "$expected" ] || skip "the number of updates in the group can't be read"
+    [ "$(wc -l < "$work/pairs.txt")" -eq "$expected" ] || skip "read $(wc -l < "$work/pairs.txt") of the group's $expected updates"
   fi
 else
   # Renovate: the rows of the table under "This PR contains the following updates:"; each must have a
@@ -96,8 +101,9 @@ else
 fi
 [ -s "$work/pairs.txt" ] || skip "no version changes could be read from the description"
 
-# Plain versions only: an optional "v" or range operator, then 1-3 numeric parts. A 0.x minor is a major update.
-version() { printf '%s' "$1" | sed -E 's/^(==|>=|~=|\^|~|=|v)+//' | grep -E '^[0-9]+(\.[0-9]+){0,2}$'; }
+# Exact versions only: an optional "v" or "==" (a pin), then 1-3 numeric parts. Ranges (^ ~ >= ~=), pre-releases and
+# digests are not plain versions and are left for a person. A 0.x minor is a major update.
+version() { printf '%s' "$1" | sed -E 's/^(==|v)//' | grep -E '^[0-9]+(\.[0-9]+){0,2}$'; }
 while read -r old new; do
   o="$(version "$old")" || skip "'$old' is not a plain version"
   n="$(version "$new")" || skip "'$new' is not a plain version"

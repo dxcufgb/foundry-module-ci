@@ -89,7 +89,8 @@ so a pull request here reviews itself with its own version.
 [`templates/dependency-automerge.yml`](templates/dependency-automerge.yml) lets GitHub merge safe Dependabot and
 Renovate updates by itself, so they need neither a person nor an admin override. Copy it to
 `.github/workflows/dependency-automerge.yml` in every repository that gets dependency pull requests (modules or
-not). On each Dependabot/Renovate pull request, [`scripts/dependency-automerge.sh`](scripts/dependency-automerge.sh)
+not), with `__SHA__` / `__VERSION__` replaced by this repository's release commit (full SHA) and tag, like the other
+templates. On each Dependabot/Renovate pull request, [`scripts/dependency-automerge.sh`](scripts/dependency-automerge.sh)
 approves the head commit and turns on auto-merge (squash) when **all** of these hold:
 
 1. the pull request is by `dependabot[bot]` or `renovate[bot]`, from a branch in the same repository, open, not a draft;
@@ -154,7 +155,8 @@ Never shipped, whatever `include` says: `.git`, `.github`, `.githooks`, `.claude
 
 Copy [`templates/ci.yml`](templates/ci.yml), [`templates/release.yml`](templates/release.yml),
 [`templates/coderabbit.yml`](templates/coderabbit.yml), [`templates/claude.yml`](templates/claude.yml) and
-[`templates/dependency-automerge.yml`](templates/dependency-automerge.yml) to `.github/workflows/` unchanged
+[`templates/dependency-automerge.yml`](templates/dependency-automerge.yml) to `.github/workflows/`, changing
+nothing but `__SHA__` / `__VERSION__` (this repository's release commit, full SHA, and its tag)
 (`coderabbit.yml`, `claude.yml` and `dependency-automerge.yml` go to the other repositories too). The job name **Check module** is a required status check in the module
 rulesets. They pin this repository to a commit SHA; Dependabot (github-actions) proposes the update when a
 new version is tagged here, so a fix here reaches every module through one PR each.
