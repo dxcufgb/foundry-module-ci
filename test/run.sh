@@ -198,6 +198,11 @@ am_pr 'dependabot[bot]' "${dependabot_group/with 2 updates in the \/ directory/w
 if automerge && not_approved "read 2 of the group's 3 updates"; then am_ok "a group whose updates are not all readable is left for a person"; else am_fail "incomplete group"; fi
 am_pr 'dependabot[bot]' "${dependabot_group/with 2 updates/with some updates}"
 if automerge && not_approved "the number of updates in the group can't be read"; then am_ok "a group without a readable count is left for a person"; else am_fail "unreadable group count"; fi
+am_commits 'dependabot[bot]'; am_files .github/workflows/ci.yml
+am_pr 'dependabot[bot]' $'Bumps [x/y](https://x) from 1.2.3 to 9223372036854775808.2.4.'
+if automerge && not_approved "'9223372036854775808.2.4' is not a plain version"; then am_ok "a version part too large to compare is left for a person"; else am_fail "oversized version part"; fi
+am_pr 'dependabot[bot]' $'Bumps the actions group with 2 updates in the / directory: [a/b](https://x) and [c/d](https://y).\n\nUpdates `a/b` from 1.2.3 to 1.2.4\n\nUpdates `c/d` from 1.0.0 to 2.0.0 **This update includes a security fix.**\n'
+if automerge && not_approved "read 1 of the group's 2 updates"; then am_ok "a group with a readable patch and an unreadable major is left for a person"; else am_fail "mixed readable/unreadable group"; fi
 am_commits 'renovate[bot]'
 # shellcheck disable=SC2016 # literal Markdown backticks
 am_pr 'renovate[bot]' "$(renovate_body '| [left-pad](https://l) | `^1.2.3` → `^1.3.0` | |')"
